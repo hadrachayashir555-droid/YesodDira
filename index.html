@@ -124,18 +124,17 @@ h1,h2,h3,p{margin:0}
 
 /* ===== carousel + card ===== */
 .viewport{overflow:hidden;margin:0 -20px;padding:14px 20px 30px;touch-action:pan-y}
-.track{display:flex;align-items:stretch;transition:transform .5s cubic-bezier(.25,.8,.25,1)}
+.track{display:flex;align-items:stretch;transition:transform .5s cubic-bezier(.25,.8,.25,1);will-change:transform}
 .track.drag{transition:none}
-.track.drag .slide[inert]{visibility:visible;transition:none}
 .slide{flex:0 0 100%;padding:0 6px;display:flex}
-.slide[inert]{visibility:hidden;transition:visibility 0s .5s}
-.card{position:relative;width:100%;perspective:1400px;-webkit-perspective:1400px;display:flex}
-.inner{position:relative;display:grid;width:100%;transform-style:preserve-3d;-webkit-transform-style:preserve-3d;transition:transform .7s ease-in-out}
-.card.flipped .inner{transform:rotateY(180deg)}
-.face{grid-area:1/1;min-height:400px;border-radius:var(--r-lg);-webkit-backface-visibility:hidden;backface-visibility:hidden;display:flex;flex-direction:column;overflow:hidden}
-/* iOS Safari: backface-visibility לא מסתיר ילדים עם שכבה משלהם, לכן מסתירים כל צד במפורש בנקודת האמצע של ההיפוך (90°) */
-.front{visibility:visible;position:relative;align-items:center;justify-content:center;gap:16px;text-align:center;padding:28px 22px 24px;color:#fff;background:linear-gradient(155deg,#2B3A8F 0%,#1E285A 62%,#171F4A 100%);box-shadow:0 22px 44px -16px rgba(30,40,90,.65)}
-.card.flipped .front{visibility:hidden;pointer-events:none;transition:visibility 0s .35s}
+.slide[inert]{pointer-events:none}
+.card{position:relative;width:100%;display:flex}
+/* היפוך בלי תלת-ממד מתמשך: אין preserve-3d / backface-visibility / perspective על הכרטיס.
+   ההיפוך מונפש ב-JS על אלמנט אחד (.inner): חצי סיבוב עד 90°, החלפת צד, וחצי סיבוב חוזר. */
+.inner{position:relative;display:grid;width:100%}
+.face{grid-area:1/1;min-height:400px;border-radius:var(--r-lg);display:flex;flex-direction:column;overflow:hidden}
+.front{position:relative;align-items:center;justify-content:center;gap:16px;text-align:center;padding:28px 22px 24px;color:#fff;background:linear-gradient(155deg,#2B3A8F 0%,#1E285A 62%,#171F4A 100%);box-shadow:0 22px 44px -16px rgba(30,40,90,.65)}
+.card.flipped .front{visibility:hidden;pointer-events:none}
 .front .cluster{inset:-34px auto auto -34px;width:120px;height:120px;opacity:.9}
 .front .cluster i{background:var(--coral)}
 .front .cluster i:not(:nth-child(1)):not(:nth-child(3)){background:rgba(255,255,255,.12)}
@@ -147,8 +146,8 @@ h1,h2,h3,p{margin:0}
 .chips{position:relative;z-index:1;display:flex;flex-direction:column;gap:10px;width:100%;margin-top:6px}
 .chip{min-height:54px;border-radius:16px;background:rgba(255,255,255,.12);border:1.5px solid rgba(255,255,255,.4);color:#fff;font-weight:700;font-size:18px;transition:background .2s,transform .15s}
 .chip:active{transform:scale(.97);background:rgba(255,255,255,.24)}
-.back{visibility:hidden;background:#fff;transform:rotateY(180deg);padding:0;box-shadow:0 22px 44px -18px rgba(30,40,90,.45);border:1.5px solid var(--line)}
-.card.flipped .back{visibility:visible;transition:visibility 0s .35s}
+.back{visibility:hidden;background:#fff;padding:0;box-shadow:0 22px 44px -18px rgba(30,40,90,.45);border:1.5px solid var(--line)}
+.card.flipped .back{visibility:visible}
 .back .stripe{height:8px;background:linear-gradient(90deg,var(--coral),#FF7A93);flex:none}
 .back .in{padding:20px 22px 24px;display:flex;flex-direction:column;gap:16px;flex:1}
 .back .hd{display:flex;align-items:center;gap:12px}
@@ -270,8 +269,6 @@ h1,h2,h3,p{margin:0}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0s!important}
-  .inner{transform:none!important}
-  .back{transform:none}
 }
 </style>
 </head>
@@ -691,6 +688,21 @@ function carouselHTML(list,review){
   return '<div class="viewport" id="vp"><div class="track" id="track">'+slides+'</div></div>'
     +(multi?'<div class="carousel-nav"><button type="button" class="icon-btn" id="prevC" aria-label="לכרטיס הקודם">'+ICON.back+'</button><div class="pips" id="pips" aria-hidden="true">'+list.map(function(){return '<i></i>';}).join("")+'</div><button type="button" class="icon-btn" id="nextC" aria-label="לכרטיס הבא">'+ICON.next+'</button></div>':'');
 }
+/* היפוך כרטיס בשני חצאים על אלמנט אחד, בלי preserve-3d: 0°→90°, החלפת הצד הנראה, ‎-90°→0°.
+   אין שכבות תלת-ממד מתמשכות, ולכן אין "קפיצת טקסט" וגם לא דליפת צד קדמי ב-Safari. */
+var REDUCED=!!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+function flipCard(card){
+  var inner=card.querySelector(".inner");
+  if(REDUCED||!inner.animate){card.classList.add("flipped");return;}
+  var P="perspective(1100px) ";
+  var a=inner.animate([{transform:P+"rotateY(0deg)"},{transform:P+"rotateY(90deg)"}],{duration:200,easing:"ease-in",fill:"forwards"});
+  a.onfinish=function(){
+    card.classList.add("flipped");
+    var b=inner.animate([{transform:P+"rotateY(-90deg)"},{transform:P+"rotateY(0deg)"}],{duration:260,easing:"ease-out"});
+    a.cancel();
+    b.onfinish=function(){inner.style.transform="";};
+  };
+}
 function carouselInit(list,onChange){
   var track=$("#track"), slides=$$(".slide"), n=list.length;
   function seen(id){return state.revealedCards.indexOf(id)>=0;}
@@ -711,8 +723,8 @@ function carouselInit(list,onChange){
   function flip(card){
     var id=card.getAttribute("data-id"); if(seen(id)) return;
     dispatch({type:state.screen==="reinforcement"?"REINFORCEMENT_REVEAL":"REVEAL_CARD",conceptId:id});
-    card.classList.add("flipped"); sfx.flip();
     card.querySelector(".front").setAttribute("inert",""); card.querySelector(".back").removeAttribute("inert");
+    flipCard(card); sfx.flip();
     paint(); say("נחשף ההסבר");
   }
   $$(".card").forEach(function(c){
